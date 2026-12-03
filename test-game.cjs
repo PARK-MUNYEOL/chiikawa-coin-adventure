@@ -2,10 +2,10 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const elements={},calls=[],listeners={},stored={};
 const draw=new Proxy({createLinearGradient(){return {addColorStop(){}}},drawImage(...a){calls.push(a)}},{get(o,k){return k in o?o[k]:()=>{}}});
 const env={Image:class{complete=true;naturalWidth=1536;naturalHeight=1024},document:{getElementById:id=>elements[id]??={classList:{add(){},remove(){}},addEventListener(){},getContext(){return draw}},addEventListener(){}},window:{addEventListener(type,fn){listeners[type]=fn}},localStorage:{getItem(k){return stored[k]??null},setItem(k,v){stored[k]=String(v)}},requestAnimationFrame(){},Math,console,assert,calls,listeners,stored,elements};
-vm.createContext(env);for(const name of ['game','visuals','adventure','sprites'])vm.runInContext(fs.readFileSync(`dist/${name}.js`,'utf8'),env);
+vm.createContext(env);for(const name of ['course','game','visuals','adventure','sprites'])vm.runInContext(fs.readFileSync(`dist/${name}.js`,'utf8'),env);
 vm.runInContext(`
 // --- Original mechanics ---
-begin();assert.equal(hearts,3);assert.equal(speed,430);
+begin();assert.equal(hearts,3);assert.equal(speed,510);
 jump();update(.05);jump();const vy=hero.vy;jump();assert.equal(hero.vy,vy);assert.equal(hero.jumps,2);
 for(let i=0;i<60;i++){obstacles=[];update(1/60);assert(hero.y>=95)}
 begin();coins=[{x:hero.x+30,y:G-40,type:'special'}];obstacles=[{x:hero.x+10,w:50,h:70}];update(0);assert.equal(boost,5);assert.equal(hearts,3);assert.equal(state,'playing');
@@ -14,13 +14,13 @@ begin();collect({x:0,y:0,type:'shield'});hurt({});assert.equal(hearts,3);assert.
 invulnerable=0;obstacles=[{x:hero.x,w:50,h:70},{x:hero.x,w:50,h:70}];update(0);assert.equal(hearts,2);
 collect({x:0,y:0,type:'heart'});assert.equal(hearts,3);collect({x:0,y:0,type:'heart'});assert.equal(hearts,3);
 collect({x:0,y:0,type:'magnet'});assert.equal(magnet,7);coins=[{x:hero.x+280,y:G-170,type:'star'}];const before=coins[0].x;update(.016);assert(coins[0].x<before-speed*.016);
-begin();for(let i=0;i<20;i++)collect({x:0,y:0,type:'normal'});assert.equal(score,210);update(2.1);assert.equal(combo,0);
+begin();for(let i=0;i<20;i++)collect({x:0,y:0,type:'normal'});assert.equal(score,210);spawn=coinTimer=99;update(2.1);assert.equal(combo,0);
 begin();collect({x:0,y:0,type:'star'});collect({x:0,y:0,type:'special'});assert.equal(score,400);assert.equal(boost,5);
-begin();time=29.99;obstacles=[{x:hero.x,w:50,h:80}];update(.02);assert.equal(chapterIndex(),1);assert.equal(speed,490);assert.equal(hearts,3);assert.equal(score,500);
-for(const [t,i] of [[0,0],[30,1],[60,2],[90,3]]){time=t;assert.equal(chapterIndex(),i);background();drawHero();spawnPattern(i);assert(obstacles.every(o=>o.h<=115));obstacles.forEach(drawObstacle);coins.forEach(drawCoin)}
+begin();time=29.99;obstacles=[{x:hero.x,w:50,h:80}];update(.02);assert.equal(chapterIndex(),1);assert.equal(speed,575);assert.equal(hearts,3);assert.equal(score,500);
+for(const [t,i] of course.map((_,index)=>[index*stageSeconds,index])){time=t;assert.equal(chapterIndex(),i);background();drawHero();spawnPattern(i);assert(obstacles.every(o=>o.h<=115));obstacles.forEach(drawObstacle);coins.forEach(drawCoin)}
 begin();collect({x:0,y:0,type:'special'});const b=boost;effects.push({kind:'text',x:0,y:0,text:'t',color:'#000',size:10,life:.5,max:.5});toggle();update(1);assert.equal(boost,b);assert.equal(time,0);assert.equal(effects.at(-1).life,.5);toggle();
-begin();time=119.99;update(.02);assert.equal(state,'over');assert.equal(score,2000);assert.equal(time,120);assert.equal(cleared,true);
-assert.match($('progress').textContent,/STAGE 4\\/4 · 30\\/30초/,'final progress shows a full stage');
+begin();time=179.99;update(.02);assert.equal(state,'over');assert.equal(score,2000);assert.equal(time,180);assert.equal(cleared,true);
+assert.match($('progress').textContent,/STAGE 6\\/6 · 30\\/30초/,'final progress shows a full stage');
 assert.equal(stored['chiikawa-run-score-v2'],'2000','best score persisted');
 begin();hearts=1;hurt({});assert.equal(state,'over');assert.equal(cleared,false);
 // Keyboard restart is locked briefly after game over so jump-mashing cannot skip the result panel.
@@ -31,19 +31,21 @@ assert.equal(hearts,3);assert.equal(score,0);assert.equal(magnet,0);assert.equal
 assert.equal(effects.length,0);assert.equal(shake,0);assert.equal(flash,0);assert.equal(hero.hitAt,-10);assert.equal(hero.jumpAt,-10);assert.equal(combo,0);
 
 // --- Fair placement: pickups are never spawned inside a hazard ---
-for(let stage=0;stage<4;stage++)for(let n=0;n<150;n++){begin();time=stage*30+1;coins=[];for(let i=0;i<5;i++)coins.push({x:W+50+i*48,y:G-40,type:'normal'});coins.push({x:W+40,y:G-65,type:'shield'},{x:W+60,y:G-110,type:'special'});spawnPattern(stage);
- assert(obstacles.length<=2&&obstacles.every(o=>o.h<=115));
+for(let stage=0;stage<course.length;stage++)for(let n=0;n<150;n++){begin();time=stage*30+1;coins=[];for(let i=0;i<5;i++)coins.push({x:W+50+i*48,y:G-40,type:'normal'});coins.push({x:W+40,y:G-65,type:'shield'},{x:W+60,y:G-110,type:'special'});spawnPattern(stage);
+ assert(obstacles.length<=3&&obstacles.every(o=>o.h<=115));
  for(const o of obstacles)for(const c of coins)assert(!(c.x>o.x-26&&c.x<o.x+o.w+26&&c.y>G-o.h-30),'pickup inside obstacle');}
 begin();obstacles=[{x:W+50,w:48,h:60}];itemTimer=0;update(1/60);const item=coins.find(c=>['heart','shield','magnet'].includes(c.type));assert(item&&item.y<=G-96,'item lifted above hazard');
 
 // --- Worst-case patterns are clearable with a single well-timed jump, and leave a recovery gap ---
-const SPACING=[1.7,1.65,1.55,1.55];
-for(let stage=0;stage<4;stage++){let ok=false;
- for(let delay=-1;delay<70&&!ok;delay++){begin();time=stage*30+1;spawn=99;coinTimer=99;specialTimer=99;itemTimer=99;coins=[];
-  const x0=hero.x+420,tall=stage>=2;obstacles=[makeObstacle(x0,tall?55:48,tall?115:60+stage*5,obstacleKinds[stage],tall)];if(stage>=1)obstacles.push(makeObstacle(x0+90,46,56,obstacleKinds[stage],false));
+for(const [stage,section] of course.entries()){let ok=false;
+ const hazards=hazardPattern(section,()=>0);
+ for(let delay=-1;delay<70&&!ok;delay++){begin();time=stage*stageSeconds+1;spawn=99;coinTimer=99;specialTimer=99;itemTimer=99;coins=[];
+  const x0=hero.x+420;
+  obstacles=hazards.map(({offset,w,h})=>makeObstacle(x0+offset,w,h,section.type,h>100));
   for(let f=0;f<130;f++){if(f===delay)jump();update(1/60)}ok=hearts===3;if(delay<0)assert(!ok,'control: standing still must collide')}
  assert(ok,'stage '+(stage+1)+' worst pattern must be jumpable');
- assert(SPACING[stage]*stageSpeeds[stage]-136>0.75*stageSpeeds[stage],'recovery gap after pattern')}
+ const last=hazards.at(-1);
+ assert(section.interval-(last.offset+last.w)/section.speed>.75,'recovery gap after pattern')}
 
 // --- Hero motion: pose selection, takeoff/landing, foot alignment, fallback ---
 const sw=1536/3,sh=1024/2;
