@@ -1,6 +1,23 @@
 const crypto=require('node:crypto'),rooms=new Map();
 const send=(res,s,d)=>{res.writeHead(s,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(d))};
-function plan(seed){let n=seed;const rnd=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296),out=[];for(let s=0;s<4;s++){for(let t=2;t<27;t+=s?1.8:2){const tall=s>1&&rnd()<.3;out.push({at:s*30+t,kind:'obstacle',w:48,h:tall?115:65,type:['mushroom','cake','cloud','lantern'][s],variant:Math.floor(rnd()*3)});for(let i=0;i<6;i++)out.push({at:s*30+t,kind:'coin',offset:-60+i*48,y:416-(tall?190:125)-Math.sin(i/5*Math.PI)*25,type:i===3?'star':'normal'})}for(let t=1;t<28;t+=2.5)for(let i=0;i<5;i++)out.push({at:s*30+t,kind:'coin',offset:i*48,y:370,type:'normal'});for(let t=6;t<26;t+=8)out.push({at:s*30+t,kind:'coin',y:290,type:['shield','magnet','heart'][Math.floor(rnd()*3)]});out.push({at:s*30+10,kind:'coin',y:290,type:'special'})}return out.sort((a,b)=>a.at-b.at)}
+const {course,stageSeconds,hazardPattern}=require('./dist/course.js');
+function plan(seed){
+ let n=seed;
+ const rnd=()=>((n=(Math.imul(n,1664525)+1013904223)>>>0)/4294967296);
+ const events=[];
+ for(const [index,stage] of course.entries()){
+  const start=index*stageSeconds;
+  for(let t=2;t<stageSeconds-3;t+=stage.interval){
+   const hazards=hazardPattern(stage,rnd);
+   for(const hazard of hazards)events.push({at:start+t,kind:'obstacle',...hazard,type:stage.type,variant:Math.floor(rnd()*3)});
+   for(let i=0;i<6;i++)events.push({at:start+t,kind:'coin',offset:-60+i*48,y:416-(hazards[0].h>100?190:125)-Math.sin(i/5*Math.PI)*25,type:i===3?'star':'normal'});
+  }
+  for(let t=1;t<stageSeconds-2;t+=2.5)for(let i=0;i<5;i++)events.push({at:start+t,kind:'coin',offset:i*48,y:370,type:'normal'});
+  for(let t=6;t<stageSeconds-4;t+=8)events.push({at:start+t,kind:'coin',y:290,type:['shield','magnet','heart'][Math.floor(rnd()*3)]});
+  events.push({at:start+10,kind:'coin',y:290,type:'special'});
+ }
+ return events.sort((a,b)=>a.at-b.at);
+}
 const player=name=>({id:crypto.randomUUID(),token:crypto.randomBytes(24).toString('hex'),name:String(name||'모험가').trim().slice(0,12)||'모험가',score:0,y:416,jumps:0,boost:0,hearts:3,done:false,seen:Date.now()});
 const view=r=>({code:r.code,status:r.status,startAt:r.startAt,now:Date.now(),winner:r.winner,reason:r.reason,players:r.players.map(({seen,token,...p})=>({...p,connected:Date.now()-seen<6000}))});
 module.exports=async(req,res)=>{try{if(req.method!=='POST')return send(res,405,{error:'POST required'});let raw='';for await(const c of req){raw+=c;if(raw.length>10000)return send(res,413,{error:'요청 크기 초과'})}let b;try{b=JSON.parse(raw||'{}')}catch{return send(res,400,{error:'잘못된 요청'})}const action=req.url.split('?')[0].split('/').pop();if(action==='create'){if(rooms.size>=200)return send(res,503,{error:'현재 방이 많습니다. 잠시 후 다시 시도하세요.'});let code;do{code=crypto.randomBytes(3).toString('hex').toUpperCase()}while(rooms.has(code));const p=player(b.name),r={code,players:[p],status:'waiting',created:Date.now(),events:plan(crypto.randomBytes(4).readUInt32LE())};rooms.set(code,r);return send(res,200,{id:p.id,token:p.token,...view(r)})}

@@ -1,19 +1,19 @@
-// A four-stage, two-minute adventure. All clocks advance only during play.
+// The adventure follows the shared course. All clocks advance only during play.
 let hearts=3,shield=0,magnet=0,invulnerable=0,itemTimer=4,combo=0,comboClock=0,stageNotice=0,cleared=false;
 // Presentation-only state: cleared on restart, advanced only inside update(), so pause freezes it.
 let effects=[],shake=0,flash=0;
-const stageSpeeds=[430,490,550,610];
+
 // Shared hero bounds. Collision and pickups use these numbers; sprites.js anchors the feet at hero.y
 // and the body centre (rotation pivot) at hero.y-mid, horizontally at hero.x+cx.
 const HERO_BOX={left:4,right:53,foot:8,cx:29,mid:40,reachL:-12,reachR:72,reachY:43};
 const originalBegin=begin,baseJump=jump;
 function resetHeroMotion(){Object.assign(hero,{spinAt:-10,jumpAt:-10,landAt:-10,hitAt:-10,feverAt:-10,landImpact:0})}
-begin=function(){originalBegin();hearts=3;shield=0;magnet=0;invulnerable=0;itemTimer=4;combo=0;comboClock=0;stageNotice=0;cleared=false;effects=[];shake=0;flash=0;resetHeroMotion();speed=stageSpeeds[0];hud()};
+begin=function(){originalBegin();hearts=3;shield=0;magnet=0;invulnerable=0;itemTimer=4;combo=0;comboClock=0;stageNotice=0;cleared=false;effects=[];shake=0;flash=0;resetHeroMotion();speed=course[0].speed;hud()};
 jump=function(){const before=hero.jumps,grounded=hero.y>=G-1;baseJump();if(hero.jumps>before){hero.jumpAt=time;if(grounded)dust(hero.x+HERO_BOX.cx,G,4)}};
-hud=function(){const stage=chapterIndex(),into=Math.max(0,Math.min(30,Math.floor(time-stage*30))),status=[];
+hud=function(){const stage=chapterIndex(),into=Math.max(0,Math.min(stageSeconds,Math.floor(time-stage*stageSeconds))),status=[];
  if(boost>0)status.push('🌈 '+boost.toFixed(1)+'초');if(shield)status.push('🛡 보호막');if(magnet>0)status.push('🧲 '+Math.ceil(magnet)+'초');if(!status.length)status.push(hero.jumps+'/2 점프');
- $('score').textContent=score.toLocaleString();$('power').textContent=`${'♥'.repeat(hearts)}${'♡'.repeat(3-hearts)}  · ${status.join(' · ')}${combo>=5?' · '+combo+' 콤보':''}`;$('progress').textContent=`STAGE ${stage+1}/4 · ${into}/30초`;};
-function result(clear){state='over';cleared=clear;overAt=Date.now();if(score>best){best=score;$('best').textContent=best.toLocaleString();try{localStorage.setItem('chiikawa-run-score-v2',best)}catch{}}panel(clear?'별빛 축제 도착! ✨':'잠깐 쉬고 다시 모험해요',`${clear?'네 개의 스테이지를 모두 돌파했어요!':'도달한 스테이지 '+(chapterIndex()+1)+'/4'}<br>이번 점수 <b>${score.toLocaleString()}점</b> · 최고 ${best.toLocaleString()}점`,'처음부터 다시 →')}
+ $('score').textContent=score.toLocaleString();$('power').textContent=`${'♥'.repeat(hearts)}${'♡'.repeat(3-hearts)}  · ${status.join(' · ')}${combo>=5?' · '+combo+' 콤보':''}`;$('progress').textContent=`STAGE ${stage+1}/${course.length} · ${into}/${stageSeconds}초`;};
+function result(clear){state='over';cleared=clear;overAt=Date.now();if(score>best){best=score;$('best').textContent=best.toLocaleString();try{localStorage.setItem('chiikawa-run-score-v2',best)}catch{}}panel(clear?'별빛 축제 도착! ✨':'잠깐 쉬고 다시 모험해요',`${clear?course.length+'개 스테이지를 모두 돌파했어요!':'도달한 스테이지 '+(chapterIndex()+1)+'/'+course.length}<br>이번 점수 <b>${score.toLocaleString()}점</b> · 최고 ${best.toLocaleString()}점`,'처음부터 다시 →')}
 end=function(){result(false)};
 
 // ---- Feedback effects (floating text, rings, dust) ----
@@ -46,23 +46,21 @@ function pickupHits(c){return c.x>hero.x+HERO_BOX.reachL&&c.x<hero.x+HERO_BOX.re
 // Pickups must never sit inside a hazard: lift them just above any obstacle they overlap.
 function liftPickup(c){for(const o of obstacles)if(c.x>o.x-26&&c.x<o.x+o.w+26&&c.y>G-o.h-30)c.y=G-o.h-36;return c}
 
-const obstacleKinds=['mushroom','cake','cloud','lantern'];
 function makeObstacle(x,w,h,type,tall){return {x,w,h,type,tall,variant:Math.floor(Math.random()*3),phase:Math.random()*Math.PI*2}}
-function spawnPattern(stage){const x=W+70,type=obstacleKinds[stage],tall=stage>=2&&Math.random()<.35;obstacles.push(makeObstacle(x,tall?55:48,tall?115:60+stage*5,type,tall));
- // Pairs are close enough to clear in one jump, with a guaranteed recovery gap.
- if(stage>=1&&Math.random()<.45)obstacles.push(makeObstacle(x+90,46,56,type,false));
- const height=tall?G-185:G-115;for(let i=0;i<7;i++)coins.push({x:x-75+i*50,y:height-Math.sin(i/6*Math.PI)*38,type:i===3?'star':'normal'});
+function spawnPattern(stage){const x=W+70,section=course[stage],hazards=hazardPattern(section,Math.random);
+ for(const {offset,w,h} of hazards)obstacles.push(makeObstacle(x+offset,w,h,section.type,h>100));
+ const height=hazards[0].h>100?G-185:G-115;for(let i=0;i<7;i++)coins.push({x:x-75+i*50,y:height-Math.sin(i/6*Math.PI)*38,type:i===3?'star':'normal'});
  for(const c of coins)liftPickup(c);
- spawn=stage===0?1.7:stage===1?1.65:1.55;
+ spawn=section.interval;
 }
 function hurt(o){o.passed=true;
  if(shield){shield=0;invulnerable=1.2;burst(hero.x+25,hero.y-40,'#a3dfff',18);ring(hero.x+HERO_BOX.cx,hero.y-HERO_BOX.mid,'#a3dfff',60);popup(hero.x+HERO_BOX.cx,hero.y-110,'보호막 방어!','#4d88b3');shake=.15;return}
  hearts--;combo=0;comboClock=0;invulnerable=1.8;hero.hitAt=time;burst(hero.x+25,hero.y-40,'#ef9cb6',18);shake=.35;flash=.25;popup(hero.x+HERO_BOX.cx,hero.y-110,'아야!','#d0577f',20);if(hearts<=0)end()}
 function land(v){hero.landAt=time;hero.landImpact=Math.min(1,Math.max(0,v)/1400);dust(hero.x+HERO_BOX.cx,G,2+Math.round(hero.landImpact*4))}
-update=function(dt){if(state!=='playing')return;const oldStage=chapterIndex();time=Math.min(120,time+dt);const stage=chapterIndex();magnet=Math.max(0,magnet-dt);invulnerable=Math.max(0,invulnerable-dt);comboClock-=dt;if(comboClock<=0)combo=0;updateEffects(dt);
+update=function(dt){if(state!=='playing')return;const oldStage=chapterIndex();time=Math.min(courseSeconds,time+dt);const stage=chapterIndex();magnet=Math.max(0,magnet-dt);invulnerable=Math.max(0,invulnerable-dt);comboClock-=dt;if(comboClock<=0)combo=0;updateEffects(dt);
  if(stage!==oldStage){obstacles=[];spawn=1.8;score+=500;stageNotice=3;coins.push({x:W-50,y:G-65,type:'heart'});popup(W/2,200,`STAGE ${stage+1} 도착! +500`,'#8d63d6',22)}stageNotice=Math.max(0,stageNotice-dt);
- if(time>=120){score+=2000;result(true);hud();return}
- const flying=boost>0;boost=Math.max(0,boost-dt);speed=flying?1000:stageSpeeds[stage];scroll+=speed*dt;
+ if(time>=courseSeconds){score+=2000;result(true);hud();return}
+ const flying=boost>0;boost=Math.max(0,boost-dt);speed=flying?1000:course[stage].speed;scroll+=speed*dt;
  if(flying){hero.y+=(177+Math.sin(time*9)*8-hero.y)*Math.min(1,dt*12);hero.vy=0;hero.jumps=0;boostCoins-=dt;if(boostCoins<=0){boostCoins=.075;coins.push({x:W+30,y:145+Math.sin(time*8)*27,type:Math.random()<.22?'star':'normal'})}if(boost===0){obstacles=[];spawn=1.8;coinTimer=.2;specialTimer=9;invulnerable=Math.max(invulnerable,1.2)}}
  else{const wasAir=hero.y<G;hero.vy+=2050*dt;hero.y+=hero.vy*dt;if(hero.y<95){hero.y=95;hero.vy=Math.max(0,hero.vy)}if(hero.y>=G){if(wasAir)land(hero.vy);hero.y=G;hero.vy=0;hero.jumps=0}
   spawn-=dt;if(spawn<=0)spawnPattern(stage);
@@ -101,6 +99,8 @@ const OBSTACLE_ART={
   else if(v===2){ctx.fillStyle='#f6d58a';ctx.beginPath();ctx.moveTo(o.x+6,top+12);ctx.lineTo(o.x+o.w-6,top+12);ctx.lineTo(o.x+o.w,G);ctx.lineTo(o.x,G);ctx.closePath();ctx.fill();outlined();round(o.x+4,top+6,o.w-8,14,7,'#a8643f');outlined();ellipse(cx,top+1,6,6,'#e5687f',true);eyes(cx,top+o.h*.6,a)}
   else{round(o.x,top+8,o.w,o.h-8,8,'#e8b98c');outlined();round(o.x-2,top+4,o.w+4,15,7,'#fff0dc');outlined();ellipse(cx,top,8,9,'#e58f9f',true);for(let j=0;j<3;j++)round(o.x+6+j*15,G-25,5,12,3,'#b88870');eyes(cx,top+o.h*.45,a)}},
  cloud(o,v,a){const top=G-o.h,cx=o.x+o.w/2,[body,puff]=[['#b49acb','#ddc8ed'],['#9fb3d9','#d5e2f5'],['#c99ab8','#efd0e2']][v];round(o.x,top+12,o.w,o.h-12,14,body);outlined();ellipse(o.x+12,top+15,15,13,puff,true);ellipse(cx+5,top+11,18,15,puff,true);ellipse(o.x+o.w-9,top+17,12,11,puff,true);if(o.tall)for(let k=1;k<3;k++)round(o.x+6,top+o.h*k/3+8,o.w-12,4,2,'#ffffff40');eyes(cx,top+34,a,'#4e3e5c');star(cx,G-20,7,'#fae0ad')},
+ reed(o,v,a){const top=G-o.h,cx=o.x+o.w/2;round(o.x+3,top+12,o.w-6,o.h-12,12,'#4c8782');outlined();for(let i=-1;i<=1;i++){const x=cx+i*12;round(x-3,top+4+Math.abs(i)*10,6,o.h-10,3,'#b2e6ae');ellipse(x,top+7+Math.abs(i)*10,6,9,'#f5d18a')}eyes(cx,top+o.h*.55,a)},
+ crystal(o,v,a){const top=G-o.h,cx=o.x+o.w/2;ctx.beginPath();ctx.moveTo(o.x,G);ctx.lineTo(o.x+5,top+20);ctx.lineTo(cx,top);ctx.lineTo(o.x+o.w-4,top+18);ctx.lineTo(o.x+o.w,G);ctx.closePath();ctx.fillStyle=['#67b9d4','#8b9cdb','#78cbbb'][v];ctx.fill();outlined();round(cx-2,top+19,4,o.h-23,2,'#c5f8fb');eyes(cx,top+o.h*.62,a)},
  lantern(o,v,a){const top=G-o.h,cx=o.x+o.w/2,body=['#bd81a6','#8794cf','#d98a6c'][v],glow=.75+Math.sin(time*9+o.phase)*.2;ctx.save();ctx.shadowColor='#ffd98a';ctx.shadowBlur=10*glow;round(o.x+7,top,o.w-14,o.h,9,body);ctx.restore();outlined();round(o.x,top-4,o.w,10,4,'#ead0e7');outlined();round(o.x+3,G-8,o.w-6,8,3,'#ead0e7');ctx.save();ctx.globalAlpha=glow;round(o.x+15,top+12,o.w-30,o.h-24,4,'#ffe0a1');ctx.restore();star(cx,top+o.h/2,7,'#d7969f');eyes(cx,top+18,a,'#5a3d55')}
 };
 function drawWarning(o){const x=Math.min(o.x+o.w/2,W-24),y=G-o.h-30-Math.abs(Math.sin(time*9))*5,text=o.tall?'!!':'!';ctx.save();round(x-16,y-16,32,26,12,'#fff6e0');ctx.strokeStyle='#e0679a';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='#e0679a';ctx.textAlign='center';ctx.font='900 16px "Noto Sans KR",sans-serif';ctx.fillText(text,x,y+3);ctx.restore()}
